@@ -8,7 +8,7 @@ services:
     plan: free
     buildCommand: pnpm install --frozen-lockfile && pnpm run build
     startCommand: pnpm run start
-    healthCheckPath: /
+    healthCheckPath: /health
     envVars:
       - key: NODE_ENV
         value: production
