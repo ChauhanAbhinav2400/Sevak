@@ -60,3 +60,48 @@ test("all service migrations execute on PostgreSQL with PostGIS", async () => {
     }
   }
 });
+
+test("all service migrations can share the single-service database", async () => {
+  const db = await PGlite.create({ extensions: { postgis } });
+  try {
+    await db.exec("CREATE EXTENSION postgis");
+    for (const name of names) {
+      for (const file of (
+        await readdir("services/" + name + "/migrations")
+      ).sort()) {
+        const original = await readFile(
+          "services/" + name + "/migrations/" + file,
+          "utf8",
+        );
+        const sql = original
+          .replace('CREATE TABLE "Outbox"', 'CREATE TABLE IF NOT EXISTS "Outbox"')
+          .replace('CREATE INDEX "Outbox_sent_createdAt_idx"', 'CREATE INDEX IF NOT EXISTS "Outbox_sent_createdAt_idx"')
+          .replace('CREATE TABLE "Processed"', 'CREATE TABLE IF NOT EXISTS "Processed"');
+        await db.exec(sql);
+      }
+    }
+    const columns = await db.query<{ column_name: string }>(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='Outbox'`,
+    );
+    assert(columns.rows.some((row) => row.column_name === "deliveredBy"));
+    const tables = await db.query<{ table_name: string }>(
+      "SELECT table_name FROM information_schema.tables WHERE table_schema='public'",
+    );
+    for (const name of [
+      "Profile",
+      "Shop",
+      "Purchase",
+      "Place",
+      "Trip",
+      "Parcel",
+      "Notice",
+      "Attachment",
+      "Outbox",
+      "Processed",
+    ])
+      assert(tables.rows.some((row) => row.table_name === name), name);
+  } finally {
+    await db.close();
+  }
+});

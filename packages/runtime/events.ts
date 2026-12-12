@@ -19,9 +19,10 @@ export async function applyEvent(
   tx: Tx,
   event: DomainEvent,
   handlers: EventHandlers,
+  consumer = "",
 ) {
   const inserted = await tx.processed.createMany({
-    data: [{ id: event.id }],
+    data: [{ id: consumer ? consumer + ":" + event.id : event.id }],
     skipDuplicates: true,
   });
   if (inserted.count) await handlers[event.kind](tx, event);
@@ -33,6 +34,10 @@ export async function workers(
   handlers: EventHandlers,
   stopped: () => boolean,
 ) {
+  if (process.env.SEVAK_SINGLE_SERVICE === "true") {
+    await databaseWorkers(name, handlers, stopped);
+    return;
+  }
   while (!stopped()) {
     let link: amqp.ChannelModel | undefined;
     try {
@@ -65,7 +70,7 @@ export async function workers(
         if (!msg) return;
         try {
           const event: DomainEvent = JSON.parse(msg.content.toString());
-          await db.$transaction((tx) => applyEvent(tx, event, handlers), {
+          await db.$transaction((tx) => applyEvent(tx, event, handlers, name), {
             timeout: 25000,
           });
           ch.ack(msg);
@@ -130,5 +135,49 @@ export async function workers(
       await link?.close().catch(() => {});
     }
     if (!stopped()) await pause(2000);
+  }
+}
+
+async function databaseWorkers(
+  name: string,
+  handlers: EventHandlers,
+  stopped: () => boolean,
+) {
+  const kinds = Object.keys(handlers);
+  while (!stopped()) {
+    try {
+      const rows = await db.outbox.findMany({
+        where: {
+          kind: { in: kinds },
+          NOT: { deliveredBy: { has: name } },
+        },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        take: 25,
+      });
+      for (const row of rows) {
+        if (stopped()) break;
+        const event: DomainEvent = {
+          id: row.id,
+          kind: row.kind,
+          entity: row.entity,
+          correlation: row.correlation,
+          version: 1,
+          timestamp: row.createdAt.toISOString(),
+          payload: row.payload,
+        };
+        await db.$transaction(async (tx) => {
+          await applyEvent(tx, event, handlers, name);
+          await tx.outbox.update({
+            where: { id: row.id },
+            data: { deliveredBy: { push: name } },
+          });
+        }, { timeout: 25000 });
+      }
+      await pause(rows.length ? 50 : 750);
+    } catch {
+      if (!stopped())
+        console.error(JSON.stringify({ service: name, event: "outbox_retry" }));
+      await pause(2000);
+    }
   }
 }

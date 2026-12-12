@@ -8,8 +8,7 @@ export function demoMedia() {
 }
 const connection = z.string().url();
 export function validateConfiguration(service: string) {
-  // Render injects private hostnames and passwords as separate values so the
-  // Blueprint never needs to interpolate database or broker credentials.
+  // Retain the separate-host setup for the local and future multi-service mode.
   if (!process.env.REDIS_URL && process.env.REDIS_HOSTPORT)
     process.env.REDIS_URL = `redis://${process.env.REDIS_HOSTPORT}`;
   if (
@@ -35,7 +34,9 @@ export function validateConfiguration(service: string) {
     .object({
       SERVICE_SECRET: z.string().min(32),
       REDIS_URL: connection,
-      RABBITMQ_URL: connection,
+      ...(process.env.SEVAK_SINGLE_SERVICE === "true"
+        ? {}
+        : { RABBITMQ_URL: connection }),
       NODE_ENV: z
         .enum(["development", "test", "production"])
         .default("development"),

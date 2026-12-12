@@ -1,0 +1,1 @@
+ALTER TABLE "Outbox" ADD COLUMN IF NOT EXISTS "deliveredBy" text[] NOT NULL DEFAULT '{}';

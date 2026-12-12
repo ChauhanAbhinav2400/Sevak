@@ -348,6 +348,7 @@ model Outbox {
   payload Json
   createdAt DateTime @default(now())
   sent DateTime?
+  deliveredBy String[] @default([])
   @@index([sent,createdAt])
 }
 

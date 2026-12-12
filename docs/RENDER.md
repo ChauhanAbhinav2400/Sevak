@@ -1,44 +1,72 @@
-# Deploy SEVAK on Render
+# Deploy SEVAK as one Render web service
 
-The repository root `render.yaml` defines the public Next.js site, private API gateway, eight private backend services, a private PostGIS database, durable RabbitMQ, and Render Key Value for Redis. All application images build from the root Docker context so the shared pnpm workspace and lockfile are available. The services are placed in Singapore to keep the app and its data in one Render region.
+The Render web service runs the Next.js frontend, API gateway, and all eight backend handlers in one Node deployment. PostgreSQL stores application data and transactional events; Redis-compatible Key Value stores rate limits, geospatial cache entries, and notification jobs. The service does not require RabbitMQ or private application services. `render.yaml` describes only the web service; create the two datastores separately and connect their URLs.
 
-## Before creating the Blueprint
+## Create the datastores
 
-Have these provider accounts and values ready:
+In Render, create one **Postgres** database and one **Key Value** instance in Singapore. Choose the Free plan for a hackathon demo if it is available to your workspace. Copy the Postgres internal connection string and the Key Value internal connection string. Keep these values private.
 
-- **Firebase:** a live project, Web App configuration, and an Admin SDK service account. Enable Phone sign-in, billing/SMS as required for real OTP delivery, and add the Render web hostname to Firebase Authentication's authorized domains. The Blueprint asks for web values once and for server credentials on the identity, gateway and notification services. The `FIREBASE_PRIVATE_KEY` value can be pasted with its newlines or as escaped `\n` characters.
-- **Geoapify:** a server key for `GEOAPIFY_API_KEY` and a separate browser map key for `NEXT_PUBLIC_GEOAPIFY_MAP_KEY`. Restrict the browser key to the Render site origin.
-- **AWS S3:** access key ID and secret access key with least-privilege access to the existing `sheharmitra` bucket in `ap-south-1`. Keep Block Public Access enabled and configure bucket CORS for the Render web origin. The application continues to use signed downloads; the bucket name is intentionally unchanged.
-- **Render:** a workspace with paid private-service and persistent-disk support. The eight application services, gateway, database and broker are separate containers. PostGIS and RabbitMQ data disks, and a persistent Redis plan, are included. This architecture does not fit entirely on Render's Free tier; inspect the Blueprint's plan and storage choices before confirming resource creation.
+The Free Postgres database is limited to 1 GB and expires 30 days after creation. Free Key Value is in-memory and loses its contents on restart. Free web services can sleep after 15 minutes without inbound traffic, may take about a minute to wake, and have 512 MB of RAM. These plans suit a short demo, not a production launch. See [Render's current free-plan limits](https://render.com/docs/free).
 
-Do not set `SEVAK_DEMO_MODE=true`, either Firebase Auth emulator variable, or a demo Firebase project. The Blueprint explicitly uses production mode and does not configure the emulator. Render generates the database passwords, service-signing secret, broker password and delivery-code secret; keep them in Render and preserve them across deploys.
+## Create the web service
 
-## Deploy
+Connect the `ChauhanAbhinav2400/Sevak` repository to Render and select `main`. Use the repository root as the Root Directory and set:
 
-1. Push the repository to GitHub and confirm `render.yaml` is at the repository root.
-2. In Render, create a **Blueprint** from the `ChauhanAbhinav2400/Sevak` repository and select the intended branch. Review the listed paid services and persistent disks before applying the Blueprint.
-3. Paste the requested live Firebase, Geoapify and AWS values into Render's secret prompts. The Firebase server credential prompts repeat across three private services; use the same project ID, client email and matching private key for each. Never commit these values or put them in a chat message.
-4. Let the first deploy build and start the private database and broker, then the eight services, gateway and web app. Each backend applies its own checksummed SQL migrations and retries while the database starts. The geospatial database initializes PostGIS.
-5. Copy the web service's `onrender.com` URL from Render. If it differs from the generated hostname in the gateway's `WEB_ORIGIN`, update `WEB_ORIGIN` on `sevak-api-gateway` to the exact `https://` web origin and redeploy it. Add that same hostname to Firebase's authorized domains and AWS bucket CORS.
-6. Visit the web URL and create real test accounts using Phone OTP. Set a password for each account to verify password sign-in. Firebase test numbers can be used during setup, but they do not exercise real SMS delivery.
+| Setting | Value |
+| --- | --- |
+| Runtime | Node |
+| Region | Singapore |
+| Instance type | Free for a demo |
+| Build command | `pnpm install --frozen-lockfile && pnpm run build` |
+| Start command | `pnpm run start:single` |
+| Health check path | `/` |
 
-All internal services are private. The browser talks to the public web app, whose `/api` route proxies requests through the private gateway. The gateway's HTTP health check verifies Redis; each backend health check verifies its own database. Render's private services receive TCP health checks.
+The build generates the shared Prisma client and builds the frontend. At startup, the app applies all eight services' migrations to the same database, enables PostGIS, then starts the backend handlers, gateway, and frontend.
 
-## Roles and live verification
+## Add environment variables
 
-Customers, shopkeepers and drivers can register through the application and complete their profile or submit the required shop/vehicle details. Administrative access is deliberately not self-service: create the intended staff account through Firebase Phone OTP, obtain its Firebase UID, then grant the admin custom claim through the existing administrator provisioning command from a trusted environment with the live Firebase Admin credentials:
+Add these in the web service's Environment page. Use the internal connection strings from the datastores created above.
 
-```powershell
-corepack pnpm admin:grant <firebase-uid>
-```
+| Variable | Value |
+| --- | --- |
+| `NODE_ENV` | `production` |
+| `SEVAK_DEMO_MODE` | `false` |
+| `DATABASE_URL` | Internal URL for the single Render Postgres database |
+| `REDIS_URL` | Internal URL for the Render Key Value instance |
+| `CODE_SECRET` | Stable random secret of at least 32 characters; keep it unchanged across restarts |
+| `FIREBASE_PROJECT_ID` | Your live Firebase project ID |
+| `FIREBASE_CLIENT_EMAIL` | Firebase Admin service-account email |
+| `FIREBASE_PRIVATE_KEY` | Matching Firebase Admin private key; preserve newlines or use `\n` escapes |
+| `NEXT_PUBLIC_FIREBASE_API_KEY` | Firebase web app API key |
+| `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | Same project ID as `FIREBASE_PROJECT_ID` |
+| `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | Firebase web app auth domain |
+| `NEXT_PUBLIC_FIREBASE_APP_ID` | Firebase web app ID |
+| `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` | Firebase web app sender ID |
+| `NEXT_PUBLIC_FIREBASE_VAPID_KEY` | Firebase Web Push key; optional if push notifications are not used |
+| `GEOAPIFY_API_KEY` | Geoapify server key |
+| `NEXT_PUBLIC_GEOAPIFY_MAP_KEY` | Geoapify browser key, restricted to the Render HTTPS origin |
+| `AWS_ACCESS_KEY_ID` | AWS key with access to the existing bucket |
+| `AWS_SECRET_ACCESS_KEY` | Matching AWS secret |
+| `S3_BUCKET` | `sheharmitra` |
+| `S3_REGION` | `ap-south-1` |
+| `NEXT_PUBLIC_DEMO_MODE` | `false` |
 
-Ask the staff member to sign out and back in so Firebase issues a token containing the new claim. Never grant this claim to judges' general-purpose test accounts. Live SMS, the authorized web domain, image upload to S3, map tiles and real road lookup all need a live provider check after deploy; local emulator tests cannot verify those third-party paths.
+`render.yaml` generates `SERVICE_SECRET` and `CODE_SECRET` when applied as a Blueprint. For a manually created web service, set `CODE_SECRET` once in Render's Environment page and keep it stable so existing delivery codes remain readable after restarts. The app can generate a temporary `SERVICE_SECRET` if you omit it. The local `.env` remains for development; don't change it to production or commit provider secrets.
 
-## Operations
+The project code does not currently read Shopify credentials, so Shopify values are not needed for this deployment. Keep all credentials in Render's Environment page and never paste them into source files or chat.
 
-- Keep Postgres and RabbitMQ disks attached and back them up before risky changes. The included Postgres container creates eight databases and roles, then enables PostGIS for geospatial data.
-- Render Key Value runs with persistence enabled. It holds rate-limit counters and the notification BullMQ queue; it is not a substitute for Postgres or RabbitMQ.
-- The sample resource plans are small starting points for a hackathon workload. Monitor memory, connection use, queue backlog, S3 access, SMS quotas and Render usage during the role-by-role demo. Scale services if health checks restart them or work queues fall behind.
-- Render Blueprint changes can affect live services and storage. Review the resource diff before applying each sync.
+## Provider setup
 
-Render's current guidance covers [Blueprint configuration](https://render.com/docs/blueprint-spec), [Docker services](https://render.com/docs/docker), [private services](https://render.com/docs/private-services), [persistent disks](https://render.com/docs/disks) and [free-tier limits](https://render.com/docs/free).
+After the first deploy, copy the exact `https://<service>.onrender.com` origin. Add its hostname to Firebase Authentication's authorized domains. Enable Firebase Phone sign-in and configure real SMS delivery and any required billing or quotas. Add the HTTPS origin to the S3 bucket's CORS configuration for the upload methods used by the app; keep S3 Block Public Access enabled because the app uses signed media URLs. Do not rename the existing `sheharmitra` bucket.
+
+The startup script derives `WEB_ORIGIN` from Render's external hostname, so the old local `http://localhost:3000` value is not used by the hosted app. Render injects the public web port, and the frontend proxies `/api` to the local API gateway.
+
+## Live check
+
+1. Wait for the web service health check to pass and open its HTTPS URL.
+2. Create a customer account using a real Firebase Phone OTP, then sign out and verify password login if password setup is enabled.
+3. Create shopkeeper and driver accounts and exercise shop, product photo, trip, order, and delivery flows.
+4. Verify image upload and signed image display against S3, and test maps and location permissions from the HTTPS page.
+5. Grant administrator claims only to intended staff accounts. From a trusted environment with the live Firebase Admin credentials, run `pnpm admin:grant <firebase-uid>`, then sign out and back in to refresh the claim.
+
+If deployment fails, check Render build and runtime logs for missing environment variable names and migration errors. The web, gateway, and backend processes share one instance, so a restart or sleep affects the entire app together. When you share the deployed URL, the live check can continue against the real services.

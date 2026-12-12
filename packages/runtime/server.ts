@@ -72,7 +72,11 @@ export async function serve(
   maintain?: () => Promise<void>,
 ) {
   validateConfiguration(name);
-  for (const key of ["DATABASE_URL", "RABBITMQ_URL", "SERVICE_SECRET"])
+  for (const key of [
+    "DATABASE_URL",
+    "SERVICE_SECRET",
+    ...(process.env.SEVAK_SINGLE_SERVICE === "true" ? [] : ["RABBITMQ_URL"]),
+  ])
     settings(key);
   if (settings("SERVICE_SECRET").length < 32)
     throw new Error("SERVICE_SECRET must contain at least 32 characters");
@@ -111,7 +115,12 @@ export async function serve(
     .getHttpAdapter()
     .get("/openapi.json", (_req: any, res: Response) => res.json(spec));
   await db.$connect();
-  await app.listen(Number(process.env.PORT) || port, "0.0.0.0");
+  await app.listen(
+    process.env.SEVAK_SINGLE_SERVICE === "true"
+      ? port
+      : Number(process.env.PORT) || port,
+    "0.0.0.0",
+  );
   let stopping = false;
   let maintaining = false;
   const timer = setInterval(async () => {

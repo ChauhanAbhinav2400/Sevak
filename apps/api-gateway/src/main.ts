@@ -185,6 +185,11 @@ async function start() {
     swaggerOptions: { url: "/openapi.json" },
     raw: false,
   });
-  await app.listen(Number(process.env.PORT) || 4000, "0.0.0.0");
+  await app.listen(
+    process.env.SEVAK_SINGLE_SERVICE === "true"
+      ? 4000
+      : Number(process.env.PORT) || 4000,
+    "0.0.0.0",
+  );
 }
-void start();
+export const ready = start();
