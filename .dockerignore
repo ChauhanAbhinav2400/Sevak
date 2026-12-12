@@ -1,0 +1,16 @@
+.git
+**/node_modules
+**/.next
+**/dist
+.local
+.env
+**/.env.local
+test-results
+
+.env.demo
+.env.*.local
+**/.turbo
+**/*.log
+playwright-report
+.env.*
+!.env.example
