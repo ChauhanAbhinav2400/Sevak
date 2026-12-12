@@ -75,13 +75,18 @@ export function Bazaar() {
       const saved = JSON.parse(
         localStorage.getItem("sevak-current-position") || "null",
       );
+      const ageMs = Date.now() - Number(saved?.capturedAt);
       if (
-        saved?.accuracyM &&
+        Number(saved?.accuracyM) > 0 &&
+        Number.isFinite(ageMs) &&
+        ageMs >= 0 &&
+        ageMs <= 5 * 60 * 1000 &&
         Array.isArray(saved.point) &&
         saved.point.length === 2 &&
         saved.point.every(Number.isFinite)
       )
         setNear(saved);
+      else localStorage.removeItem("sevak-current-position");
     } catch {
       localStorage.removeItem("sevak-current-position");
     }

@@ -5,10 +5,17 @@ test("homepage, language switching and every primary entry point", async ({
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
+  await expect(page.locator(".context-line span")).not.toContainText(
+    "नजीबाबाद",
+  );
   await expect(
     page.getByRole("heading", { name: "शहर का सामान, गाँव तक आसान।" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "English", exact: true }).click();
+  await expect(
+    page.getByText("Set a location to see nearby options"),
+  ).toBeVisible();
+  await expect(page.getByText("Market hub · Najibabad")).toHaveCount(0);
   await expect(
     page.getByRole("heading", {
       name: "Bringing the city closer to your village.",

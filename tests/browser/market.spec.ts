@@ -9,7 +9,7 @@ test("village preference, category search and location filter", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Select your village" }).click();
+  await page.getByRole("button", { name: "Set your location" }).click();
   await page.getByLabel("Your village or locality").fill("Jala");
   await page.getByRole("button", { name: "Jalalabad", exact: true }).click();
   await page.getByRole("button", { name: "Use this location" }).click();
@@ -40,7 +40,7 @@ test("current GPS selection keeps a Raipur fix instead of picking a demo station
     accuracy: 8,
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Select your village" }).click();
+  await page.getByRole("button", { name: "Set your location" }).click();
   await page.getByRole("button", { name: "Use current location" }).click();
   await expect(page.getByLabel("Your village or locality")).toHaveValue(
     "Current GPS position",

@@ -139,7 +139,7 @@ function Home({ village }: { village: string }) {
         <div className="hero-copy">
           <div className="place-tag">
             <MapPin size={15} />
-            {village || t("Najibabad market", "नजीबाबाद बाज़ार")}
+            {village || t("Local market", "स्थानीय बाज़ार")}
           </div>
           <h1>
             {t(
@@ -368,10 +368,17 @@ function Content({
                 onClick={() => toggle(!selecting)}
               >
                 <MapPin size={17} />
-                {village || t("Select your village", "अपना गाँव चुनें")}
+                {village || t("Set your location", "अपना स्थान चुनें")}
                 <ChevronDown size={15} />
               </button>
-              <span>{t("Market hub · Najibabad", "बाज़ार केंद्र · नजीबाबाद")}</span>
+              <span>
+                {village
+                  ? t("Market hub · ", "बाज़ार केंद्र · ") + village
+                  : t(
+                      "Set a location to see nearby options",
+                      "आस-पास के विकल्प देखने के लिए स्थान चुनें",
+                    )}
+              </span>
             </div>
             {selecting && (
               <section className="panel">
@@ -389,7 +396,10 @@ function Content({
                         if (chosen.accuracyM)
                           localStorage.setItem(
                             "sevak-current-position",
-                            JSON.stringify(chosen),
+                            JSON.stringify({
+                              ...chosen,
+                              capturedAt: Date.now(),
+                            }),
                           );
                         else localStorage.removeItem("sevak-current-position");
                         if (profile.data)
