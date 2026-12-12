@@ -78,6 +78,9 @@ export function useTask() {
       return true;
     } catch (err) {
       const e = err as ApiError;
+      const code = (err as { code?: unknown })?.code;
+      const firebaseCode =
+        typeof code === "string" && code.startsWith("auth/") ? code : undefined;
       setMessage(
         e.status === 401
           ? t("Sign in to continue.", "जारी रखने के लिए लॉग इन करें।")
@@ -93,10 +96,15 @@ export function useTask() {
                     "Check the details and try again.",
                     "विवरण जाँचें और फिर कोशिश करें।",
                   )
-                : t(
-                    "Could not connect or complete this request. Please try again.",
-                    "अनुरोध पूरा नहीं हुआ। कनेक्शन जाँचें और फिर कोशिश करें।",
-                  ),
+                : firebaseCode
+                  ? t(
+                      `Firebase sign-in failed (${firebaseCode}). Check Firebase phone sign-in, the authorized domain, SMS region policy, and billing/quota settings.`,
+                      `Firebase लॉगिन विफल हुआ (${firebaseCode})। Phone sign-in, अधिकृत डोमेन, SMS region policy और billing/quota जाँचें।`,
+                    )
+                  : t(
+                      "Could not connect or complete this request. Please try again.",
+                      "अनुरोध पूरा नहीं हुआ। कनेक्शन जाँचें और फिर कोशिश करें।",
+                    ),
       );
       return false;
     } finally {
