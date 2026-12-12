@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "packageManager": "pnpm@10.32.1",
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=22.13.0 <25.0.0"
   },
   "scripts": {
     "dev": "node scripts/local.mjs dev",
@@ -18,7 +18,8 @@
     "integration": "tsx --test tests/integration/*.test.ts",
     "e2e": "playwright test",
     "build": "pnpm run generate && tsc -p tsconfig.json && node scripts/web.mjs build",
-    "start": "node scripts/local.mjs start",
+    "start": "node scripts/single-start.mjs",
+    "start:local": "node scripts/local.mjs start",
     "start:single": "node scripts/single-start.mjs",
     "test:http": "tsx --test --test-concurrency=1 tests/http/*.test.ts",
     "demo:setup": "node scripts/demo.mjs",

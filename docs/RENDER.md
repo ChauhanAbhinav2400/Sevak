@@ -18,7 +18,7 @@ Connect the `ChauhanAbhinav2400/Sevak` repository to Render and select `main`. U
 | Region | Singapore |
 | Instance type | Free for a demo |
 | Build command | `pnpm install --frozen-lockfile && pnpm run build` |
-| Start command | `pnpm run start:single` |
+| Start command | `pnpm run start` |
 | Health check path | `/` |
 
 The build generates the shared Prisma client and builds the frontend. At startup, the app applies all eight services' migrations to the same database, enables PostGIS, then starts the backend handlers, gateway, and frontend.
