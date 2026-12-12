@@ -1,0 +1,18 @@
+[
+  {
+    "AllowedOrigins": [
+      "https://your-application.example"
+    ],
+    "AllowedMethods": [
+      "GET",
+      "POST"
+    ],
+    "AllowedHeaders": [
+      "*"
+    ],
+    "ExposeHeaders": [
+      "ETag"
+    ],
+    "MaxAgeSeconds": 300
+  }
+]

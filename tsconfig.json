@@ -16,8 +16,10 @@
     "rootDir": "."
   },
   "include": [
-    "packages/**/*.ts",
+    "apps/api-gateway/**/*.ts",
     "services/**/*.ts",
+    "packages/**/*.ts",
+    "scripts/**/*.ts",
     "tests/**/*.ts"
   ],
   "exclude": [

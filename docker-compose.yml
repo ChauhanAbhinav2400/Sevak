@@ -1,0 +1,227 @@
+name: sevak
+x-services: &service-urls
+  IDENTITY_URL: http://identity:4101
+  BAZAAR_URL: http://bazaar:4102
+  ORDER_URL: http://order:4103
+  GEOSPATIAL_URL: http://geospatial:4104
+  RIDE_URL: http://ride:4105
+  DELIVERY_URL: http://delivery:4106
+  NOTIFICATION_URL: http://notification:4107
+  TRUST_SAFETY_URL: http://trust-safety:4108
+  SERVICE_SECRET: ${SERVICE_SECRET:?Run pnpm run setup}
+  NODE_OPTIONS: --require=/app/packages/runtime/tracing.cjs
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+services:
+  postgres:
+    image: postgis/postgis:16-3.5
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run pnpm run setup}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
+      BAZAAR_DB_PASSWORD: ${BAZAAR_DB_PASSWORD}
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD}
+      GEOSPATIAL_DB_PASSWORD: ${GEOSPATIAL_DB_PASSWORD}
+      RIDE_DB_PASSWORD: ${RIDE_DB_PASSWORD}
+      DELIVERY_DB_PASSWORD: ${DELIVERY_DB_PASSWORD}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD}
+      TRUST_SAFETY_DB_PASSWORD: ${TRUST_SAFETY_DB_PASSWORD}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["postgres:/var/lib/postgresql/data","./infrastructure/database/init.sh:/docker-entrypoint-initdb.d/10-sevak.sh:ro"]
+    healthcheck: {test: ["CMD-SHELL","pg_isready -U postgres"], interval: 5s, timeout: 5s, retries: 20}
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server","--requirepass","${REDIS_PASSWORD}"]
+    ports: ["127.0.0.1:6379:6379"]
+    volumes: ["redis:/data"]
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment: {RABBITMQ_DEFAULT_USER: sevak, RABBITMQ_DEFAULT_PASS: "${BROKER_PASSWORD}"}
+    ports: ["127.0.0.1:5672:5672"]
+    volumes: ["rabbit:/var/lib/rabbitmq"]
+  identity:
+    build: {context: ., dockerfile: services/identity/Dockerfile}
+    restart: on-failure
+    environment:
+      <<: *service-urls
+      SERVICE_NAME: identity
+      PORT: 4101
+      OTEL_SERVICE_NAME: identity
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      RABBITMQ_URL: amqp://sevak:${BROKER_PASSWORD}@rabbitmq:5672
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      FIREBASE_CLIENT_EMAIL: ${FIREBASE_CLIENT_EMAIL:-}
+      FIREBASE_PRIVATE_KEY: ${FIREBASE_PRIVATE_KEY:-}
+      FIREBASE_AUTH_EMULATOR_HOST: ${FIREBASE_AUTH_EMULATOR_HOST:-}
+      DATABASE_URL: postgresql://sevak_identity:${IDENTITY_DB_PASSWORD}@postgres:5432/sevak_identity
+    command: ["sh","-c","node scripts/migrate.mjs && pnpm --filter @sevak/identity start"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_started}
+      rabbitmq: {condition: service_started}
+  bazaar:
+    build: {context: ., dockerfile: services/bazaar/Dockerfile}
+    restart: on-failure
+    environment:
+      <<: *service-urls
+      SERVICE_NAME: bazaar
+      PORT: 4102
+      OTEL_SERVICE_NAME: bazaar
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      RABBITMQ_URL: amqp://sevak:${BROKER_PASSWORD}@rabbitmq:5672
+
+      DATABASE_URL: postgresql://sevak_bazaar:${BAZAAR_DB_PASSWORD}@postgres:5432/sevak_bazaar
+    command: ["sh","-c","node scripts/migrate.mjs && pnpm --filter @sevak/bazaar start"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_started}
+      rabbitmq: {condition: service_started}
+  order:
+    build: {context: ., dockerfile: services/order/Dockerfile}
+    restart: on-failure
+    environment:
+      <<: *service-urls
+      SERVICE_NAME: order
+      PORT: 4103
+      OTEL_SERVICE_NAME: order
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      RABBITMQ_URL: amqp://sevak:${BROKER_PASSWORD}@rabbitmq:5672
+
+      DATABASE_URL: postgresql://sevak_order:${ORDER_DB_PASSWORD}@postgres:5432/sevak_order
+    command: ["sh","-c","node scripts/migrate.mjs && pnpm --filter @sevak/order start"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_started}
+      rabbitmq: {condition: service_started}
+  geospatial:
+    build: {context: ., dockerfile: services/geospatial/Dockerfile}
+    restart: on-failure
+    environment:
+      <<: *service-urls
+      SERVICE_NAME: geospatial
+      PORT: 4104
+      OTEL_SERVICE_NAME: geospatial
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      RABBITMQ_URL: amqp://sevak:${BROKER_PASSWORD}@rabbitmq:5672
+      GEOAPIFY_API_KEY: ${GEOAPIFY_API_KEY:-}
+      GEO_CACHE_SECONDS: ${GEO_CACHE_SECONDS:-}
+      DATABASE_URL: postgresql://sevak_geospatial:${GEOSPATIAL_DB_PASSWORD}@postgres:5432/sevak_geospatial
+    command: ["sh","-c","node scripts/migrate.mjs && pnpm --filter @sevak/geospatial start"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_started}
+      rabbitmq: {condition: service_started}
+  ride:
+    build: {context: ., dockerfile: services/ride/Dockerfile}
+    restart: on-failure
+    environment:
+      <<: *service-urls
+      SERVICE_NAME: ride
+      PORT: 4105
+      OTEL_SERVICE_NAME: ride
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      RABBITMQ_URL: amqp://sevak:${BROKER_PASSWORD}@rabbitmq:5672
+
+      DATABASE_URL: postgresql://sevak_ride:${RIDE_DB_PASSWORD}@postgres:5432/sevak_ride
+    command: ["sh","-c","node scripts/migrate.mjs && pnpm --filter @sevak/ride start"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_started}
+      rabbitmq: {condition: service_started}
+  delivery:
+    build: {context: ., dockerfile: services/delivery/Dockerfile}
+    restart: on-failure
+    environment:
+      <<: *service-urls
+      SERVICE_NAME: delivery
+      PORT: 4106
+      OTEL_SERVICE_NAME: delivery
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      RABBITMQ_URL: amqp://sevak:${BROKER_PASSWORD}@rabbitmq:5672
+      CODE_SECRET: ${CODE_SECRET:-}
+      DATABASE_URL: postgresql://sevak_delivery:${DELIVERY_DB_PASSWORD}@postgres:5432/sevak_delivery
+    command: ["sh","-c","node scripts/migrate.mjs && pnpm --filter @sevak/delivery start"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_started}
+      rabbitmq: {condition: service_started}
+  notification:
+    build: {context: ., dockerfile: services/notification/Dockerfile}
+    restart: on-failure
+    environment:
+      <<: *service-urls
+      SERVICE_NAME: notification
+      PORT: 4107
+      OTEL_SERVICE_NAME: notification
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      RABBITMQ_URL: amqp://sevak:${BROKER_PASSWORD}@rabbitmq:5672
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      FIREBASE_CLIENT_EMAIL: ${FIREBASE_CLIENT_EMAIL:-}
+      FIREBASE_PRIVATE_KEY: ${FIREBASE_PRIVATE_KEY:-}
+      FIREBASE_AUTH_EMULATOR_HOST: ${FIREBASE_AUTH_EMULATOR_HOST:-}
+      DATABASE_URL: postgresql://sevak_notification:${NOTIFICATION_DB_PASSWORD}@postgres:5432/sevak_notification
+    command: ["sh","-c","node scripts/migrate.mjs && pnpm --filter @sevak/notification start"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_started}
+      rabbitmq: {condition: service_started}
+  trust-safety:
+    build: {context: ., dockerfile: services/trust-safety/Dockerfile}
+    restart: on-failure
+    environment:
+      <<: *service-urls
+      SERVICE_NAME: trust-safety
+      PORT: 4108
+      OTEL_SERVICE_NAME: trust-safety
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      RABBITMQ_URL: amqp://sevak:${BROKER_PASSWORD}@rabbitmq:5672
+      S3_REGION: ${S3_REGION:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      DATABASE_URL: postgresql://sevak_trust_safety:${TRUST_SAFETY_DB_PASSWORD}@postgres:5432/sevak_trust_safety
+    command: ["sh","-c","node scripts/migrate.mjs && pnpm --filter @sevak/trust-safety start"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_started}
+      rabbitmq: {condition: service_started}
+  api-gateway:
+    build: {context: ., dockerfile: apps/api-gateway/Dockerfile}
+    restart: on-failure
+    environment:
+      <<: *service-urls
+      SERVICE_NAME: api-gateway
+      PORT: 4000
+      OTEL_SERVICE_NAME: api-gateway
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      RABBITMQ_URL: amqp://sevak:${BROKER_PASSWORD}@rabbitmq:5672
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      FIREBASE_CLIENT_EMAIL: ${FIREBASE_CLIENT_EMAIL:-}
+      FIREBASE_PRIVATE_KEY: ${FIREBASE_PRIVATE_KEY:-}
+      FIREBASE_AUTH_EMULATOR_HOST: ${FIREBASE_AUTH_EMULATOR_HOST:-}
+      WEB_ORIGIN: ${WEB_ORIGIN:-}
+    ports: ["127.0.0.1:4000:4000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_started}
+      rabbitmq: {condition: service_started}
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_FIREBASE_API_KEY: ${NEXT_PUBLIC_FIREBASE_API_KEY:-}
+        NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${NEXT_PUBLIC_FIREBASE_PROJECT_ID:-}
+        NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN:-}
+        NEXT_PUBLIC_FIREBASE_APP_ID: ${NEXT_PUBLIC_FIREBASE_APP_ID:-}
+        NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID:-}
+        NEXT_PUBLIC_FIREBASE_VAPID_KEY: ${NEXT_PUBLIC_FIREBASE_VAPID_KEY:-}
+        NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_URL: ${NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_URL:-}
+        NEXT_PUBLIC_GEOAPIFY_MAP_KEY: ${NEXT_PUBLIC_GEOAPIFY_MAP_KEY:-}
+        NEXT_PUBLIC_DEMO_MODE: ${NEXT_PUBLIC_DEMO_MODE:-}
+    environment: {API_GATEWAY_URL: "http://api-gateway:4000"}
+    ports: ["3000:3000"]
+    depends_on: [api-gateway]
+volumes:
+  postgres: {}
+  redis: {}
+  rabbit: {}

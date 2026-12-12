@@ -1,0 +1,357 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
+
+// @owner identity
+model Profile {
+  uid String @id
+  phone String @unique
+  name String
+  village String
+  language String @default("hi")
+  active Boolean @default(true)
+  createdAt DateTime @default(now())
+}
+
+model Credential {
+  uid String @id
+  hash String
+  lastResetAt Int @default(0)
+}
+
+// @owner bazaar
+model Shop {
+  id String @id @default(uuid())
+  owner String
+  name String
+  category String
+  secondary String[]
+  description String
+  hub String
+  address String
+  landmark String
+  point Json
+  phone String
+  whatsapp String?
+  publishContact Boolean @default(false)
+  hours String
+  images String[]
+  status String @default("SUBMITTED")
+  createdAt DateTime @default(now())
+  products Product[]
+  @@index([hub, category, status])
+}
+
+model Product {
+  id String @id @default(uuid())
+  shopId String
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name String
+  description String @default("")
+  pricePaise Int?
+  unit String @default("")
+  imageId String
+  active Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([shopId, active, createdAt])
+}
+
+// @owner order
+model Purchase {
+  id String @id @default(uuid())
+  buyer String
+  seller String
+  shopId String
+  pickup Json
+  destination Json
+  notes String @default("")
+  photoIds String[]
+  state String @default("REQUESTED")
+  revision Int @default(0)
+  acceptedRevision Int?
+  prepaid Boolean @default(false)
+  acknowledged Boolean @default(false)
+  createdAt DateTime @default(now())
+  items PurchaseItem[]
+  quotes Quote[]
+  history StateChange[]
+  @@index([buyer, createdAt])
+  @@index([seller, createdAt])
+}
+
+model PurchaseItem {
+  id String @id @default(uuid())
+  orderId String
+  order Purchase @relation(fields:[orderId],references:[id])
+  description String
+  quantity Int
+  unit String
+}
+
+model Quote {
+  id String @id @default(uuid())
+  orderId String
+  order Purchase @relation(fields:[orderId],references:[id])
+  revision Int
+  lines Json
+  total Int
+  prepaid Boolean
+  createdAt DateTime @default(now())
+  @@unique([orderId,revision])
+}
+
+model StateChange {
+  id String @id @default(uuid())
+  orderId String
+  order Purchase @relation(fields:[orderId],references:[id])
+  actor String
+  previous String
+  next String
+  reason String
+  createdAt DateTime @default(now())
+}
+
+// @owner geospatial
+model Place {
+  id String @id @default(uuid())
+  name String
+  hindi String
+  aliases String[]
+  kind String
+  parentId String?
+  point Json?
+  providerId String?
+  source String
+  verified Boolean @default(false)
+  radiusM Int?
+  verifiedAt DateTime?
+  @@index([parentId, kind])
+}
+
+model Road {
+  id String @id @default(uuid())
+  owner String
+  points Json
+  geometry Json
+  meters Float
+  seconds Float
+  corridor Int
+  createdAt DateTime @default(now())
+}
+
+// @owner ride
+model Vehicle {
+  id String @id @default(uuid())
+  owner String
+  category String
+  registration String
+  seats Int
+  weight Int
+  volume Int
+  parcels Int
+  dimensions Json
+  documents String[]
+  createdAt DateTime @default(now())
+}
+
+model Trip {
+  id String @id @default(uuid())
+  driver String
+  vehicleId String
+  routeId String
+  stops Json
+  depart DateTime
+  seats Int
+  weight Int
+  volume Int
+  parcels Int
+  fare Int
+  parcelFee Int
+  maxDetour Int
+  progress Float @default(0)
+  state String @default("PUBLISHED")
+  recurrence String?
+  createdAt DateTime @default(now())
+  @@index([state, depart])
+  @@index([routeId])
+}
+
+model RouteTemplate {
+  tripId String @id
+  driver String
+  createdAt DateTime @default(now())
+  @@index([driver,createdAt])
+}
+
+model Reservation {
+  id String @id @default(uuid())
+  tripId String
+  actor String
+  requestKey String @unique
+  kind String
+  start Float
+  end Float
+  seats Int @default(0)
+  weight Int @default(0)
+  volume Int @default(0)
+  parcels Int @default(0)
+  state String
+  expires DateTime?
+  createdAt DateTime @default(now())
+  @@index([tripId, state])
+}
+
+// @owner delivery
+model Parcel {
+  id String @id @default(uuid())
+  orderId String? @unique
+  sender String
+  handover String
+  receiver String
+  pickup Json
+  destination Json
+  description String
+  category String
+  weight Int
+  volume Int
+  dimensions Json
+  ready DateTime
+  deadline DateTime?
+  fee Int
+  state String @default("MATCHING")
+  assignmentId String?
+  createdAt DateTime @default(now())
+  @@index([sender,state])
+}
+
+model Offer {
+  id String @id @default(uuid())
+  parcelId String
+  driver String
+  tripId String
+  fee Int
+  match Json
+  @@unique([parcelId,tripId])
+}
+
+model Assignment {
+  id String @id @default(uuid())
+  parcelId String
+  offerId String
+  driver String
+  tripId String
+  reservationId String?
+  state String
+  createdAt DateTime @default(now())
+}
+
+model Code {
+  id String @id @default(uuid())
+  assignmentId String
+  purpose String
+  digest String
+  encrypted String
+  expires DateTime
+  attempts Int @default(0)
+  used Boolean @default(false)
+  @@unique([assignmentId,purpose])
+}
+
+model ParcelChange {
+  id String @id @default(uuid())
+  parcelId String
+  actor String
+  previous String
+  next String
+  reason String
+  createdAt DateTime @default(now())
+}
+
+// @owner notification
+model Notice {
+  id String @id @default(uuid())
+  uid String
+  kind String
+  entity String
+  read Boolean @default(false)
+  createdAt DateTime @default(now())
+  @@index([uid,createdAt])
+}
+
+model Device {
+  token String @id
+  uid String
+  language String
+  enabled Boolean @default(true)
+}
+
+// @owner trust-safety
+model Decision {
+  id String @id @default(uuid())
+  kind String
+  subject String
+  actor String
+  state String
+  reason String
+  createdAt DateTime @default(now())
+  @@index([kind,subject,createdAt])
+}
+
+model Report {
+  id String @id @default(uuid())
+  author String
+  subject String
+  kind String
+  details String
+  state String @default("OPEN")
+  createdAt DateTime @default(now())
+}
+
+model Review {
+  id String @id @default(uuid())
+  author String
+  orderId String @unique
+  shopId String
+  stars Int
+  comment String
+  createdAt DateTime @default(now())
+}
+
+model DemoMedia {
+  attachmentId String @id
+  image Bytes
+}
+
+model Attachment {
+  id String @id @default(uuid())
+  owner String
+  purpose String
+  key String @unique
+  mime String
+  size Int
+  state String @default("PENDING")
+  createdAt DateTime @default(now())
+  @@index([owner, createdAt])
+}
+
+// @owner common
+model Outbox {
+  id String @id @default(uuid())
+  kind String
+  entity String
+  correlation String
+  payload Json
+  createdAt DateTime @default(now())
+  sent DateTime?
+  @@index([sent,createdAt])
+}
+
+model Processed {
+  id String @id
+  createdAt DateTime @default(now())
+}

@@ -8,8 +8,45 @@ import {
 } from "../services/ride/src/capacity";
 import { issue, open, valid } from "../services/delivery/src/codes";
 import { phone, point } from "../packages/runtime/validation";
+import { demoLookup } from "../services/geospatial/src/demo";
 const empty = { seats: 0, weight: 0, volume: 0, parcels: 0 };
 const capacity = { seats: 4, weight: 5000, volume: 1000, parcels: 2 };
+test("demo reverse geocoding never labels a distant GPS position with a sample stop", () => {
+  const oldMode = process.env.SEVAK_DEMO_MODE,
+    oldProject = process.env.FIREBASE_PROJECT_ID;
+  process.env.SEVAK_DEMO_MODE = "true";
+  process.env.FIREBASE_PROJECT_ID = "demo-sevak";
+  try {
+    const raipur = demoLookup("geocode/reverse", {
+      lon: "81.6296",
+      lat: "21.2514",
+    });
+    assert.deepEqual(raipur.features, []);
+    const nearby = demoLookup("geocode/reverse", {
+      lon: "78.342657",
+      lat: "29.612674",
+    });
+    assert.equal(
+      (nearby.features[0] as { properties: { formatted: string } }).properties
+        .formatted,
+      "Najibabad",
+    );
+    assert.deepEqual(
+      nearby.features[0].geometry.coordinates,
+      [78.342657, 29.612674],
+    );
+    const suggestions = demoLookup("geocode/autocomplete", { text: "Jala" });
+    assert.deepEqual(
+      suggestions.features.map((feature: any) => feature.geometry.coordinates),
+      [[78.315411, 29.597133]],
+    );
+  } finally {
+    if (oldMode === undefined) delete process.env.SEVAK_DEMO_MODE;
+    else process.env.SEVAK_DEMO_MODE = oldMode;
+    if (oldProject === undefined) delete process.env.FIREBASE_PROJECT_ID;
+    else process.env.FIREBASE_PROJECT_ID = oldProject;
+  }
+});
 test("seat counts use the busiest overlapping segment", () => {
   const holds = [
     { ...empty, start: 0, end: 0.5, seats: 3 },

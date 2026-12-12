@@ -1,0 +1,10 @@
+{
+  "name": "@sevak/order",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "build": "tsc --noEmit -p ../../tsconfig.json"
+  }
+}

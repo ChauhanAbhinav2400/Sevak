@@ -1,0 +1,42 @@
+name: sevak-demo
+services:
+  auth-emulator:
+    build: {context: ., dockerfile: infrastructure/demo/Dockerfile}
+    ports: ["127.0.0.1:9099:9099"]
+  api-gateway:
+    environment: {FIREBASE_AUTH_EMULATOR_HOST: "auth-emulator:9099", SEVAK_DEMO_MODE: "true"}
+  trust-safety:
+    environment: {SEVAK_DEMO_MODE: "true", FIREBASE_PROJECT_ID: demo-sevak}
+  identity:
+    environment: {FIREBASE_AUTH_EMULATOR_HOST: "auth-emulator:9099"}
+  notification:
+    environment: {FIREBASE_AUTH_EMULATOR_HOST: "auth-emulator:9099"}
+  geospatial:
+    environment: {SEVAK_DEMO_MODE: "true", FIREBASE_PROJECT_ID: demo-sevak}
+
+  demo-seed:
+    profiles: [seed]
+    build: {context: ., dockerfile: services/identity/Dockerfile}
+    command: ["pnpm","seed"]
+    environment:
+      NODE_ENV: development
+      SEVAK_DEMO_MODE: "true"
+      FIREBASE_PROJECT_ID: demo-sevak
+      FIREBASE_AUTH_EMULATOR_HOST: auth-emulator:9099
+      SERVICE_SECRET: ${SERVICE_SECRET:?Run pnpm demo:setup}
+      IDENTITY_URL: http://identity:4101
+      BAZAAR_URL: http://bazaar:4102
+      ORDER_URL: http://order:4103
+      GEOSPATIAL_URL: http://geospatial:4104
+      RIDE_URL: http://ride:4105
+      DELIVERY_URL: http://delivery:4106
+      NOTIFICATION_URL: http://notification:4107
+      TRUST_SAFETY_URL: http://trust-safety:4108
+      IDENTITY_DATABASE_URL: postgresql://sevak_identity:${IDENTITY_DB_PASSWORD}@postgres:5432/sevak_identity
+      BAZAAR_DATABASE_URL: postgresql://sevak_bazaar:${BAZAAR_DB_PASSWORD}@postgres:5432/sevak_bazaar
+      ORDER_DATABASE_URL: postgresql://sevak_order:${ORDER_DB_PASSWORD}@postgres:5432/sevak_order
+      GEOSPATIAL_DATABASE_URL: postgresql://sevak_geospatial:${GEOSPATIAL_DB_PASSWORD}@postgres:5432/sevak_geospatial
+      RIDE_DATABASE_URL: postgresql://sevak_ride:${RIDE_DB_PASSWORD}@postgres:5432/sevak_ride
+      DELIVERY_DATABASE_URL: postgresql://sevak_delivery:${DELIVERY_DB_PASSWORD}@postgres:5432/sevak_delivery
+      NOTIFICATION_DATABASE_URL: postgresql://sevak_notification:${NOTIFICATION_DB_PASSWORD}@postgres:5432/sevak_notification
+      TRUST_SAFETY_DATABASE_URL: postgresql://sevak_trust_safety:${TRUST_SAFETY_DB_PASSWORD}@postgres:5432/sevak_trust_safety
