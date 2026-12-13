@@ -5,6 +5,7 @@ import { MapPin, LocateFixed, Search } from "lucide-react";
 import { type Place, api, useText, useSession } from "../lib/client";
 import { useLocale } from "next-intl";
 import { Button } from "./ui/button";
+const MAX_PRECISE_LOCATION_ACCURACY_M = 1_000;
 export function Gate({ children }: { children: React.ReactNode }) {
   const u = useSession(),
     t = useText();
@@ -187,6 +188,24 @@ export function PlacePicker({
                 pos.coords.latitude,
               ];
               const accuracyM = pos.coords.accuracy;
+              if (
+                !Number.isFinite(accuracyM) ||
+                accuracyM > MAX_PRECISE_LOCATION_ACCURACY_M
+              ) {
+                const reportedAccuracy = Number.isFinite(accuracyM)
+                  ? accuracyM >= 1_000
+                    ? `${Math.round(accuracyM / 1_000)} km`
+                    : `${Math.round(accuracyM)} m`
+                  : t("unknown", "unknown");
+                setLocating(false);
+                fail(
+                  t(
+                    `Your device only returned an approximate location (±${reportedAccuracy}). Search for your village or enable precise device location, then try again.`,
+                    `आपके डिवाइस से केवल अनुमानित लोकेशन मिली (±${reportedAccuracy})। अपने गाँव या इलाके को खोजें, या सटीक लोकेशन चालू करके फिर कोशिश करें।`,
+                  ),
+                );
+                return;
+              }
               let name = t("Current GPS position", "Current GPS position");
               try {
                 const rows = await api(
@@ -230,8 +249,7 @@ export function PlacePicker({
       {gps && (
         <small className="location-precision" role="status">
           {t("GPS accuracy", "GPS accuracy")} {"\u00b1"}
-          {Math.round(gps.accuracyM!)} m | {gps.point[1].toFixed(6)},{" "}
-          {gps.point[0].toFixed(6)}
+          {Math.round(gps.accuracyM!)} m
         </small>
       )}
       <Feedback message={error} />
